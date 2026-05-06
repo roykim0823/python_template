@@ -1,0 +1,104 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+# Cancel in-flight CI on a branch when a new push lands.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  # ── Fast lint pass — gate the slower test matrix on it ─────────────────────
+  lint:
+    name: Lint + type check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v4
+        with:
+          enable-cache: true
+      - name: Install dev deps
+        run: uv sync --group dev
+      - name: ruff check
+        run: uv run ruff check --output-format=github
+      - name: ruff format check
+        run: uv run ruff format --check
+      - name: mypy
+        run: uv run mypy
+
+  # ── Test matrix across supported Python versions ───────────────────────────
+  test:
+    name: Test (Python ${{ matrix.python-version }} on ${{ matrix.os }})
+    needs: lint
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        python-version: ["3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v4
+        with:
+          enable-cache: true
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install package + dev deps
+        run: uv sync --group dev
+      - name: pytest
+        env:
+          HYPOTHESIS_PROFILE: ci
+        run: uv run pytest -v
+      - name: Upload coverage to Codecov
+        if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.13'
+        uses: codecov/codecov-action@v5
+        with:
+          files: coverage.xml
+          fail_ci_if_error: false
+
+  # ── Security: dependency CVEs + static security lint ───────────────────────
+  security:
+    name: Security
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v4
+        with:
+          enable-cache: true
+      - name: Install dev deps
+        run: uv sync --group dev
+      - name: bandit
+        run: uv run bandit -c pyproject.toml -r src
+      - name: pip-audit (vulnerable deps)
+        run: uv run pip-audit --strict
+        continue-on-error: true   # advisories shouldn't block PRs but should be visible
+
+  # ── Build wheel + sdist; verify they install cleanly ───────────────────────
+  build:
+    name: Build distributions
+    needs: [lint, test]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v4
+        with:
+          enable-cache: true
+      - name: Build sdist + wheel
+        run: uv build
+      - name: Sanity-check wheel installs
+        run: |
+          uv venv /tmp/install-check
+          uv pip install --python /tmp/install-check/bin/python dist/*.whl
+          /tmp/install-check/bin/python -c "import myproject; print(myproject.__version__)"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/

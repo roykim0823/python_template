@@ -1,0 +1,58 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+
+# Distribution / packaging
+.Python
+build/
+dist/
+*.egg-info/
+*.egg
+MANIFEST
+
+# Environments
+.venv/
+venv/
+env/
+ENV/
+
+# uv lock + cache
+# (Note: uv.lock SHOULD be committed for applications; ignore here only if this
+# template targets being a library. Comment the line out for app projects.)
+# uv.lock
+.uv-cache/
+
+# Test / coverage artefacts
+.pytest_cache/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+.tox/
+.nox/
+.cache/
+
+# Type checker caches
+.mypy_cache/
+.ruff_cache/
+.pyre/
+.pytype/
+
+# Hypothesis state
+.hypothesis/
+
+# IDE / editor
+.idea/
+.vscode/
+!.vscode/settings.json.example
+*.swp
+*.swo
+
+# OS metadata
+.DS_Store
+Thumbs.db
+
+# Docs build output
+site/
